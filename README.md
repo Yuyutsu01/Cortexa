@@ -7,7 +7,7 @@ Cortexa is a production-grade, open-source AI-native sales automation platform b
 
 ---
 
-## 🎯 Current Status: Iteration 3 — Core Data & Domain Layer
+##  Current Status: Iteration 3 — Core Data & Domain Layer
 
 This release builds the production-grade data, domain, repository, and service foundations for the platform:
 - **Four-Layer Architecture**: API routes $\rightarrow$ Service layer $\rightarrow$ Domain & Repositories $\rightarrow$ PostgreSQL.
@@ -20,7 +20,7 @@ This release builds the production-grade data, domain, repository, and service f
 
 ---
 
-## 🏗️ Technology Stack
+##  Technology Stack
 
 | Layer | Technology |
 | :--- | :--- |
@@ -32,7 +32,7 @@ This release builds the production-grade data, domain, repository, and service f
 
 ---
 
-## 📁 Repository Structure
+##  Repository Structure
 
 ```
 cortexa/
@@ -87,7 +87,7 @@ cortexa/
 
 ---
 
-## 🚀 Quick Start with Docker Compose
+## Quick Start with Docker Compose
 
 ```bash
 # 1. Clone & Configure
@@ -105,7 +105,7 @@ docker compose up --build -d
 
 ---
 
-## 🧪 Testing & Code Quality
+##  Testing & Code Quality
 
 ```bash
 # Run entire test suite (33+ tests)
@@ -126,7 +126,7 @@ cd apps/web && npm run lint && npm run type-check && npm run build
 
 ---
 
-## 🗺️ Roadmap
+##  Roadmap
 
 - [x] **Iteration 1**: Production Engineering Foundation (FastAPI, Next.js, PostgreSQL, Redis, Docker, CI/CD)
 - [x] **Iteration 2**: Authentication, Multi-Tenancy & User Identity
