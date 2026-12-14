@@ -166,6 +166,9 @@ class MembershipService(BaseService):
 
         async with self.transaction():
             membership = await self.membership_repo.update(membership)
+            # refresh() inside update() expires relationships; reload `user` asynchronously so
+            # response serialization never triggers a sync lazy-load (MissingGreenlet).
+            await self.session.refresh(membership, attribute_names=["user"])
             await self.audit_service.log_event(
                 action=AuditAction.MEMBER_ROLE_CHANGED,
                 resource_type="membership",

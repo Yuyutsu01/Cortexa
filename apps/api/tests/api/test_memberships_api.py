@@ -2,6 +2,7 @@
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
 
@@ -69,3 +70,44 @@ async def test_membership_lifecycle_and_rbac(
         headers=auth_headers,
     )
     assert self_delete_res.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_update_member_role_returns_user_with_fresh_session(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    auth_headers: dict[str, str],
+    test_user_two: User,
+) -> None:
+    """Role updates must serialize the attached user even when nothing is cached.
+
+    In production each request gets a fresh session, so the refreshed membership's
+    `user` relationship is not in the identity map. Reproduce that by expunging.
+    """
+    org_res = await client.post(
+        "/api/v1/organizations",
+        json={"name": "Fresh Session", "slug": "fresh-session"},
+        headers=auth_headers,
+    )
+    org_id = org_res.json()["data"]["id"]
+    target_id = str(test_user_two.id)
+    target_email = test_user_two.email
+
+    add_res = await client.post(
+        f"/api/v1/organizations/{org_id}/members",
+        json={"email": target_email, "role": "member"},
+        headers=auth_headers,
+    )
+    assert add_res.status_code == 201
+
+    db_session.expunge_all()
+
+    promote_res = await client.patch(
+        f"/api/v1/organizations/{org_id}/members/{target_id}/role",
+        json={"role": "admin"},
+        headers=auth_headers,
+    )
+    assert promote_res.status_code == 200
+    body = promote_res.json()["data"]
+    assert body["role"] == "admin"
+    assert body["user"]["email"] == target_email
