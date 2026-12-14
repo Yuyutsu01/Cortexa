@@ -1,0 +1,17 @@
+# Normalize line endings: store and check out text files with LF on every
+# platform, so formatters (Prettier, Ruff) agree on Windows, macOS and Linux.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
