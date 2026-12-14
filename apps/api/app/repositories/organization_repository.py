@@ -45,4 +45,4 @@ class OrganizationRepository(BaseRepository[Organization]):
             .order_by(Organization.created_at.desc())
         )
         result = await self.session.execute(query)
-        return result.all()  # type: ignore[return-value]
+        return result.tuples().all()
