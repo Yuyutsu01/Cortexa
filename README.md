@@ -59,10 +59,12 @@ cortexa/
 │   │   ├── alembic.ini         # Alembic Config
 │   │   └── requirements.txt    # Backend Dependencies
 │   └── web/                    # Next.js Web Frontend Application
+│       ├── public/             # Static assets (favicon)
 │       ├── src/
-│       │   ├── app/            # Next.js App Router (Layout, Page, CSS)
-│       │   ├── components/     # UI Components (Header, SystemStatus)
-│       │   └── lib/            # Typed API Client Utilities
+│       │   ├── app/            # App Router: /login and the (app) dashboard routes
+│       │   │   └── (app)/      # dashboard, organizations, members, audit, system
+│       │   ├── components/     # charts/, effects/ (liquid & glass), layout/, ui/
+│       │   └── lib/            # Typed API client, session context, hooks, formatters
 │       ├── package.json        # Frontend Dependencies & Scripts
 │       └── tsconfig.json       # TypeScript Configuration
 ├── packages/
@@ -98,7 +100,7 @@ cp .env.example .env
 # 2. Start Services
 docker compose up --build -d
 ```
-- **Web Frontend:** [http://localhost:3000](http://localhost:3000)
+- **Web Dashboard:** [http://localhost:3000](http://localhost:3000) — register an account, create a workspace, and invite teammates
 - **API Health Liveness:** [http://localhost:8000/health](http://localhost:8000/health)
 - **API Readiness Check:** [http://localhost:8000/health/ready](http://localhost:8000/health/ready)
 - **Interactive OpenAPI Docs:** [http://localhost:8000/docs](http://localhost:8000/docs)
@@ -108,7 +110,7 @@ docker compose up --build -d
 ##  Testing & Code Quality
 
 ```bash
-# Run entire test suite (33+ tests)
+# Run entire test suite (36 tests)
 pytest
 
 # Run Ruff linter
@@ -121,8 +123,27 @@ ruff format --check .
 mypy apps/api/app
 
 # Run Frontend checks
-cd apps/web && npm run lint && npm run type-check && npm run build
+cd apps/web && npm run lint && npm run format:check && npm run type-check && npm run build
 ```
+
+---
+
+## Web Dashboard
+
+The Next.js app is a full client for the API, styled with a glassmorphism + liquid design system (pure CSS/SVG, no UI framework):
+
+| Route | What it does |
+| :--- | :--- |
+| `/login` | Sign in / register, with live API status |
+| `/dashboard` | Liquid health gauge, KPI tiles, 14-day activity chart, team composition, recent audit feed |
+| `/organizations` | Create, switch, rename and change status of workspaces |
+| `/members` | Add members by email, change RBAC roles, remove / leave |
+| `/audit` | Paginated, expandable audit trail (Admin/Owner only) |
+| `/system` | Liveness/readiness probes for FastAPI, PostgreSQL and Redis |
+
+**Effects:** morphing aurora blobs merged through an SVG goo filter, frosted glass panels with gradient hairline borders, pointer-tracking liquid sheen on cards and buttons, wave-filled liquid gauges, and gooey animated tabs. All motion respects `prefers-reduced-motion`.
+
+**Configuration:** the browser calls the API at `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`). It is inlined at build time, so pass it as a Docker build arg (wired up in `docker-compose.yml`). The JWT is stored in `localStorage`; a 401 from any request signs the user out.
 
 ---
 
