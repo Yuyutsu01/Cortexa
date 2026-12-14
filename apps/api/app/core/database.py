@@ -37,12 +37,17 @@ def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
         settings = get_settings()
+        # Pool sizing only applies to server databases; SQLite (local dev/tests) uses NullPool.
+        pool_kwargs: dict[str, int] = (
+            {}
+            if settings.DATABASE_URL.startswith("sqlite")
+            else {"pool_size": 10, "max_overflow": 20}
+        )
         _engine = create_async_engine(
             settings.DATABASE_URL,
             echo=settings.DEBUG,
             pool_pre_ping=True,
-            pool_size=10,
-            max_overflow=20,
+            **pool_kwargs,
         )
     return _engine
 

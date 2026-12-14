@@ -18,7 +18,8 @@ class UserRepository(BaseRepository[User]):
         query = select(User).where(User.email == email.lower().strip())
         query = self._apply_soft_delete_filter(query, include_deleted)
         result = await self.session.execute(query)
-        return result.scalars().first()
+        user: User | None = result.scalars().first()
+        return user
 
     async def email_exists(self, email: str) -> bool:
         """Check if an email is already registered."""

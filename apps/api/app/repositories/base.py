@@ -53,7 +53,8 @@ class BaseRepository(Generic[ModelType]):
         query = select(self.model).where(self.model.id == id)
         query = self._apply_soft_delete_filter(query, include_deleted)
         result = await self.session.execute(query)
-        return result.scalars().first()
+        entity: ModelType | None = result.scalars().first()
+        return entity
 
     async def list(
         self,
@@ -158,7 +159,8 @@ class TenantRepository(Generic[TenantModelType]):
         )
         query = self._apply_soft_delete_filter(query, include_deleted)
         result = await self.session.execute(query)
-        return result.scalars().first()
+        entity: TenantModelType | None = result.scalars().first()
+        return entity
 
     async def list(
         self,

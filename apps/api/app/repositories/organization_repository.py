@@ -22,7 +22,8 @@ class OrganizationRepository(BaseRepository[Organization]):
         query = select(Organization).where(Organization.slug == slug.lower().strip())
         query = self._apply_soft_delete_filter(query, include_deleted)
         result = await self.session.execute(query)
-        return result.scalars().first()
+        org: Organization | None = result.scalars().first()
+        return org
 
     async def slug_exists(self, slug: str) -> bool:
         """Check if an organization slug is already taken."""
