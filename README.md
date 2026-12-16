@@ -49,7 +49,7 @@ It is a multi-tenant FastAPI + Next.js application with PostgreSQL (pgvector), R
 - **RAG**: chunking, embeddings, pgvector HNSW search, cited answers, and a budgeted context builder.
 - **Multi-tenancy & RBAC**: every query is scoped to an organization. Roles are Owner, Admin, Member and Viewer, and there is an immutable audit trail.
 - **MCP server**: Streamable HTTP at `/mcp`, hashed and revocable access keys scoped read-only or read-write, every call recorded.
-- **Quality bar**: 126 backend tests, strict mypy, Ruff, ESLint, Prettier and CI, with migrations checked against the models.
+- **Quality bar**: 127 backend tests, strict mypy, Ruff, ESLint, Prettier and CI, with migrations checked against the models.
 
 ---
 
@@ -266,7 +266,7 @@ cd apps/web && npm install && npm run dev
 ## Testing & code quality
 
 ```bash
-pytest                    # 126 backend tests; agents run offline, no API key needed
+pytest                    # 127 backend tests; agents run offline, no API key needed
 ruff check . && ruff format --check .
 mypy apps/api/app         # strict
 cd apps/web && npm run lint && npm run format:check && npm run type-check && npm run build

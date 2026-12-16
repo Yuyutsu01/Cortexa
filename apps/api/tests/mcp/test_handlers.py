@@ -184,3 +184,20 @@ async def test_server_info_endpoint(live_client: AsyncClient, org_a: dict[str, A
     scopes = {t["name"]: t["scope"] for t in info["tools"]}
     assert scopes["get_lead"] == "read" and scopes["run_agent"] == "write"
     assert "crm_sync" not in info["agents"]
+
+
+@pytest.mark.asyncio
+async def test_tool_argument_called_name_is_passed_through(
+    live_client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    org_a: dict[str, Any],
+) -> None:
+    lead_id = await add_lead(live_client, org_a, "dana@initech.io")
+    key, _ = await create_key(session_factory, org_a, McpScope.WRITE)
+    result = await call(
+        session_factory,
+        key,
+        "upsert_deal_for_lead",
+        {"lead_id": lead_id, "name": "Initech expansion", "amount": "12000"},
+    )
+    assert "Initech expansion" in str(result)

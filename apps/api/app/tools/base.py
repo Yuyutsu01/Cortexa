@@ -131,7 +131,9 @@ class ToolExecutor:
         self.agent_name = agent_name
         self.registry = registry
 
-    async def call(self, name: str, **arguments: Any) -> dict[str, Any]:
+    async def call(self, name: str, /, **arguments: Any) -> dict[str, Any]:
+        # ``name`` is positional-only so a tool argument called "name" cannot clash.
+
         tool_cls = self.registry.get(name)
         if self.allowed is not None and name not in self.allowed:
             raise ToolNotAllowedError(name, self.agent_name)
