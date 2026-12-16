@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.routing import Route
 
 from app import agents as _agents  # noqa: F401  (registers the agent swarm and tools)
 from app.api.router import api_router
@@ -19,6 +20,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.core.middleware import register_middlewares
 from app.core.redis import close_redis_connection
+from app.mcp.server import build_mcp_endpoint
 
 
 @asynccontextmanager
@@ -33,7 +35,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         settings.ENVIRONMENT,
     )
 
-    yield
+    mcp_endpoint = getattr(app.state, "mcp_endpoint", None)
+    if mcp_endpoint is not None:
+        async with mcp_endpoint.session_manager.run():
+            logger.info("MCP server available at /mcp")
+            yield
+    else:
+        yield
 
     logger.info("Shutting down %s...", settings.PROJECT_NAME)
     # Clean up infrastructure connections
@@ -76,6 +84,15 @@ def create_application() -> FastAPI:
 
     # 5. Mount API v1 Router
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+    # 6. MCP server for AI clients (Claude Desktop, Claude Code, Cursor...)
+    if settings.MCP_ENABLED:
+        mcp_endpoint = build_mcp_endpoint()
+        app.state.mcp_endpoint = mcp_endpoint
+        # A plain route (not a Mount) so clients can POST to /mcp without a redirect.
+        app.router.routes.append(
+            Route("/mcp", endpoint=mcp_endpoint, methods=["GET", "POST", "DELETE"])
+        )
 
     return app
 

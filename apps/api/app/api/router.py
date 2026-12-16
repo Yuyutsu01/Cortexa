@@ -12,6 +12,7 @@ from app.api.routes import (
     integrations,
     knowledge,
     leads,
+    mcp,
     members,
     organizations,
     tasks,
@@ -30,3 +31,4 @@ api_router.include_router(leads.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(integrations.router)
 api_router.include_router(integrations.inbound_router)
+api_router.include_router(mcp.router)

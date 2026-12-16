@@ -111,6 +111,8 @@ class Settings(BaseSettings):
     PUBLIC_API_URL: str = Field(
         default="http://localhost:8000", description="Base URL shown for inbound webhooks"
     )
+    # MCP server (Iteration 8)
+    MCP_ENABLED: bool = Field(default=True, description="Serve the MCP endpoint at /mcp")
     INBOUND_SIGNATURE_TOLERANCE_SECONDS: int = Field(default=300, ge=30)
     OUTBOUND_HTTP_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0)
 
