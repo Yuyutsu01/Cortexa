@@ -1,6 +1,6 @@
 # Cortexa — Architecture & Engineering Blueprint
 
-This document outlines the core architectural boundaries, design patterns, and engineering principles established across **Iteration 1 (Foundation)** and **Iteration 3 (Core Data & Domain Layer)**, providing the blueprint for future agent-oriented expansions.
+This document describes Cortexa's architecture across all seven iterations: the engineering foundation and domain layer (1–3), and the AI agent platform built on top of them (4–7).
 
 ---
 
@@ -29,11 +29,18 @@ graph TD
         API -->|Async Client / redis.asyncio| Redis[(Redis 7)]
     end
 
-    subgraph Future Swarm Layer [Iteration 4+]
-        Service -.-> Orchestrator[Agent Orchestrator]
-        Orchestrator -.-> Swarm[Agent Swarm]
-        Swarm -.-> Tools[Tool Registry]
-        Swarm -.-> Memory[Context & Memory Layer]
+    subgraph Agent Platform [Iterations 4-7]
+        Service -->|enqueue in same transaction| Tasks[(agent_tasks)]
+        Redis -->|wakeup| Worker[Worker: TaskRunner]
+        Worker -->|claim SKIP LOCKED| Tasks
+        Worker --> Agents[Agent Swarm]
+        Agents --> Tools[Tool Registry]
+        Agents -->|structured outputs| Claude[Claude API / heuristics]
+        Tools --> DB
+        Tools --> RAG[Context builder + pgvector]
+        Agents --> Outbox[Outbox: human approval]
+        Outbox --> Channels[SMTP / Slack / Webhooks / CRM]
+        Inbound[Signed inbound webhooks] --> Service
     end
 ```
 
@@ -86,18 +93,40 @@ graph TD
 - Multi-tenant boundary isolation enforced through `TenantContext` route guards and `TenantRepository` query parameterization.
 - RBAC roles (`OWNER`, `ADMIN`, `MEMBER`, `VIEWER`) strictly validated on sensitive operations.
 - Salted password hashing with `bcrypt` and stateless JWT session authorization.
-- Detailed in [docs/security.md](file:///c:/Users/shiva/OneDrive/Desktop/projects/Cortexa/docs/security.md).
+- Detailed in [docs/security.md](security.md).
 
 ---
 
-## 6. Extensibility Blueprint for Future Iterations
+## 6. Agent Runtime (Iteration 4)
 
-The foundation is deliberately structured to support future AI agent capabilities without architectural refactoring:
+Agent work is persisted as `agent_tasks` rows so it survives restarts, can be retried, and is fully observable.
 
-1. **Agent Runtime & Orchestration**:
-   - Background job processing and event streaming can attach directly to Redis and the `EventDispatcher`.
-   - Agent state machines and execution histories will integrate seamlessly into the `TenantRepository` pattern.
-2. **Tool Registry**:
-   - Modular Python subpackages under `app/tools/` can plug into FastAPI dependencies and service layers.
-3. **Memory & RAG Layer**:
-   - Vector extensions (`pgvector`) can be added via an Alembic migration on the existing PostgreSQL instance.
+- **State machine** (`app/domain/task_state.py`): `PENDING → RUNNING → SUCCEEDED | WAITING | FAILED | CANCELLED`, with `WAITING → PENDING` when children finish and `FAILED/CANCELLED → PENDING` on manual retry. Every transition goes through `assert_transition` and is recorded as an `agent_task_events` row (append-only history with microsecond application timestamps, so ordering is exact even within one transaction).
+- **Claiming** (`TaskRunner._claim`): candidates are selected with `FOR UPDATE SKIP LOCKED` on PostgreSQL, then claimed with a guarded `UPDATE … WHERE status = 'pending'`; a task can never run twice even under concurrent workers.
+- **Transactional execution**: an agent's database writes commit together with its `SUCCEEDED`/`WAITING` transition. On any failure they are rolled back before the retry or failure is recorded.
+- **Retries**: transient errors (`RetryableAgentError`, model unavailability, timeouts, crashes) back off exponentially (`TASK_RETRY_BASE_SECONDS × 2^(attempt-1)`) up to `max_attempts`; `FatalAgentError`, refusals, invalid input and tool errors fail immediately. Resuming a parent starts a fresh retry budget for its next step.
+- **Orchestration**: agents spawn child tasks and return `AgentResult.wait()`; when the last child is terminal the parent is re-queued and continues from its persisted `state`.
+- **Crash recovery**: `recover_stale` re-queues `RUNNING` tasks whose heartbeat is older than `TASK_STALE_AFTER_SECONDS`.
+- **Dispatch** (`TASK_EXECUTION_MODE`): `worker` (Docker; `python -m app.worker`, woken through a Redis list with polling fallback), `inline` (local dev; runs after the HTTP response), or `manual` (tests drive a `TaskRunner`).
+
+## 7. Agent Swarm & Tool Registry (Iteration 5)
+
+- **Agents** (`app/agents/`) are small typed classes: `name`, Pydantic `input_model`, declared `tools`, and `async run(ctx, payload) -> AgentResult`. Built-ins: `lead_enrichment`, `lead_qualification` (BANT score with evidence), `conversation_analysis` (intent, sentiment, urgency, questions, objections, long-term memory), `follow_up` (grounded email draft), `meeting_scheduler`, the `lead_pipeline` orchestrator, plus system agents `message_delivery`, `crm_sync`, `revenue_insights`.
+- **Orchestrator playbook**: enrichment → qualification → if qualified: open a deal, draft a follow-up and (on strong buying signals) a meeting proposal; otherwise route to nurture. Failures of optional steps become warnings rather than failing the pipeline.
+- **Tools** (`app/tools/`) are the only way agents change data. The `ToolExecutor` validates arguments against each tool's Pydantic model, enforces the agent's allowlist, and records every call (`tool_invocations`: arguments, result, error, duration). Tool specs are exported in Claude's tool-definition format (`GET /organizations/{id}/tools`).
+- **Model layer** (`app/llm/`): providers share one interface, `generate(system, prompt, schema) -> PydanticModel`, selected by `LLM_PROVIDER` (`auto` = Anthropic credentials, then `GROQ_API_KEY`, then heuristics). `GroqProvider` sends `response_format` with the schema's JSON Schema (falling back to JSON mode for models without schema support), maps effort to `reasoning_effort`, validates the reply and makes one corrective retry. Unusable model output degrades to the heuristic, like a refusal. `AnthropicProvider` calls `client.beta.messages.parse` with `output_format=<Pydantic model>`, an explicit `output_config.effort`, and server-side refusal fallbacks (`fallbacks="default"`). `HeuristicProvider` is selected when no credentials exist (`LLM_PROVIDER=auto`); agents then run deterministic logic. A refusal degrades to the heuristic; transient API errors retry the task. Each output records its `engine`.
+
+## 8. Context Management & RAG (Iteration 6)
+
+- **Ingestion**: documents are split into sentence-aligned, overlapping chunks (`app/rag/chunking.py`) and embedded (`app/rag/embeddings.py`).
+- **Embeddings**: the default `HashingEmbedder` is deterministic and offline (signed feature hashing of unigrams and bigrams). It is lexical — it matches shared vocabulary, not meaning. Implement the `Embedder` protocol with an embedding model for semantic retrieval and re-embed documents; the column dimension is `EMBEDDING_DIM` (384).
+- **Vector store** (`app/rag/store.py`): pgvector cosine distance (`<=>`) served by an HNSW index on PostgreSQL; exact cosine in Python on SQLite. Always tenant-scoped.
+- **Grounded answers** (`app/rag/answer.py`): numbered passages are given to the model, which must cite them; without a model an extractive answer is assembled from the best-matching sentences.
+- **Context builder** (`app/rag/context.py`): a prompt-ready lead briefing in priority order — profile, prior agent insights and conversation memory, recent interactions, retrieved knowledge — inside a character budget, so lower-priority sections shrink first. `GET /leads/{id}/context` shows exactly what agents see.
+
+## 9. Integrations & Revenue Intelligence (Iteration 7)
+
+- **Inbound** (`POST /api/v1/inbound/{integration_id}`): HMAC-SHA256 signed (`X-Cortexa-Timestamp`, `X-Cortexa-Signature: sha256=…` over `"<ts>.<body>"`), five-minute replay window, idempotent on `external_id`. A message is matched to (or creates) a lead, logged, analysed, and new leads enter the pipeline.
+- **Outbound with human approval**: agents can only create `outbound_messages` in `draft`. Approval queues a `message_delivery` task that resolves an integration (SMTP, Slack, outbound webhook, or sandbox), retries transient errors, and records permanent failures on the message.
+- **CRM sync via transactional outbox**: lead status and deal changes enqueue `crm_sync` tasks in the same transaction as the change, delivering signed webhook events with retries.
+- **Revenue intelligence** (`app/services/revenue_service.py`): pipeline by stage, weighted forecast, win rate, average deal size and sales cycle, deals closing in 30 days, stale deals, lead funnel and sales-ready rate, channel activity, agent success rates and latency, and the approval backlog. The `revenue_insights` agent turns these into risks and recommendations.

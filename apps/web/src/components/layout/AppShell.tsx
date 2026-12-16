@@ -5,37 +5,105 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Activity,
+  BookOpen,
+  Bot,
   Building2,
+  Handshake,
+  Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
+  Plug,
   ScrollText,
   Server,
+  Target,
+  TrendingUp,
   Users,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { useSession } from "@/lib/session";
 import { useSystemHealth } from "@/lib/hooks";
 import { ROLE_LABELS } from "@/lib/format";
 import { Avatar } from "@/components/ui/primitives";
 
-const NAV = [
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  desc: string;
+}
+
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
-    href: "/dashboard",
-    label: "Overview",
-    icon: LayoutDashboard,
-    desc: "Workspace pulse at a glance",
+    label: "Sales",
+    items: [
+      {
+        href: "/dashboard",
+        label: "Overview",
+        icon: LayoutDashboard,
+        desc: "Workspace pulse at a glance",
+      },
+      {
+        href: "/leads",
+        label: "Leads",
+        icon: Target,
+        desc: "Prospects, scores and agent insights",
+      },
+      { href: "/deals", label: "Deals", icon: Handshake, desc: "Pipeline by stage" },
+      {
+        href: "/revenue",
+        label: "Revenue",
+        icon: TrendingUp,
+        desc: "Forecast, funnel and AI insights",
+      },
+    ],
   },
   {
-    href: "/organizations",
-    label: "Workspaces",
-    icon: Building2,
-    desc: "Organizations you belong to",
+    label: "AI swarm",
+    items: [
+      { href: "/agents", label: "Agents", icon: Bot, desc: "Agent catalog and live task log" },
+      {
+        href: "/outbox",
+        label: "Outbox",
+        icon: Inbox,
+        desc: "Agent drafts awaiting your approval",
+      },
+      {
+        href: "/knowledge",
+        label: "Knowledge",
+        icon: BookOpen,
+        desc: "Documents agents retrieve from",
+      },
+    ],
   },
-  { href: "/members", label: "Members", icon: Users, desc: "People and RBAC roles" },
-  { href: "/audit", label: "Audit Log", icon: ScrollText, desc: "Immutable trail of every change" },
-  { href: "/system", label: "System", icon: Server, desc: "Infrastructure health & probes" },
+  {
+    label: "Workspace",
+    items: [
+      {
+        href: "/integrations",
+        label: "Integrations",
+        icon: Plug,
+        desc: "Inbound webhooks, email, Slack and CRM",
+      },
+      {
+        href: "/organizations",
+        label: "Workspaces",
+        icon: Building2,
+        desc: "Organizations you belong to",
+      },
+      { href: "/members", label: "Members", icon: Users, desc: "People and RBAC roles" },
+      {
+        href: "/audit",
+        label: "Audit Log",
+        icon: ScrollText,
+        desc: "Immutable trail of every change",
+      },
+      { href: "/system", label: "System", icon: Server, desc: "Infrastructure health & probes" },
+    ],
+  },
 ];
+const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
 export function BrandMark() {
   return (
@@ -131,24 +199,28 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
 
-        <nav>
-          <div className="nav-label">Navigation</div>
-          <div className="nav">
-            {NAV.map((item) => {
-              const active = item === current;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`nav-item${active ? " active" : ""}`}
-                  aria-current={active ? "page" : undefined}
-                >
-                  <item.icon size={18} />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
+        <nav className="nav-scroll">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} style={{ marginBottom: 14 }}>
+              <div className="nav-label">{group.label}</div>
+              <div className="nav">
+                {group.items.map((item) => {
+                  const active = item === current;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`nav-item${active ? " active" : ""}`}
+                      aria-current={active ? "page" : undefined}
+                    >
+                      <item.icon size={18} />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
         <div className="sidebar-footer">
@@ -197,7 +269,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
             <span className="badge badge-accent">
               <Activity size={13} />
-              Iteration 3
+              Iteration 7
             </span>
           </div>
         </header>

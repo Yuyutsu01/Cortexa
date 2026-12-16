@@ -12,6 +12,23 @@ const ACTION_LABELS: Record<string, string> = {
   "membership.added": "Member added",
   "membership.role_changed": "Role changed",
   "membership.removed": "Member removed",
+  "agent_task.created": "Agent task queued",
+  "agent_task.cancelled": "Agent task cancelled",
+  "agent_task.retried": "Agent task retried",
+  "lead.created": "Lead created",
+  "lead.updated": "Lead updated",
+  "lead.deleted": "Lead deleted",
+  "deal.created": "Deal created",
+  "deal.updated": "Deal updated",
+  "deal.deleted": "Deal deleted",
+  "knowledge.added": "Knowledge added",
+  "knowledge.deleted": "Knowledge removed",
+  "integration.created": "Integration added",
+  "integration.updated": "Integration updated",
+  "integration.deleted": "Integration removed",
+  "integration.secret_rotated": "Signing secret rotated",
+  "message.approved": "Message approved",
+  "message.discarded": "Draft discarded",
 };
 
 export function actionLabel(action: string): string {
@@ -39,6 +56,8 @@ export const ROLE_LABELS: Record<UserRole, string> = {
  * on the server, so treat them as UTC rather than browser-local time.
  */
 export function parseApiDate(iso: string): Date {
+  // Date-only values ("2026-01-30") are calendar dates: show them as local midnight.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return new Date(`${iso}T00:00:00`);
   const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(iso);
   return new Date(hasZone ? iso : `${iso}Z`);
 }
@@ -85,4 +104,87 @@ export function hueFor(value: string): number {
   let h = 0;
   for (let i = 0; i < value.length; i++) h = (h * 31 + value.charCodeAt(i)) % 360;
   return h;
+}
+
+const ACRONYMS: Record<string, string> = {
+  vp: "VP",
+  crm: "CRM",
+  smtp: "SMTP",
+  ai: "AI",
+  sso: "SSO",
+};
+
+export function humanize(value: string | null | undefined): string {
+  if (!value) return "—";
+  const words = value.replace(/:/g, " · ").replace(/[._]/g, " ").split(" ");
+  const text = words.map((w) => ACRONYMS[w.toLowerCase()] ?? w).join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function money(value: number | string | null | undefined, currency = "USD"): string {
+  const n = typeof value === "string" ? Number(value) : value;
+  if (n === null || n === undefined || Number.isNaN(n)) return "—";
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+    maximumFractionDigits: Number.isInteger(n) || n >= 1000 ? 0 : 2,
+  }).format(n);
+}
+
+export function compactMoney(value: number, currency = "USD"): string {
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(value);
+}
+
+export function pct(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : `${Math.round(value * 100)}%`;
+}
+
+export function duration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined) return "—";
+  if (seconds < 1) return `${Math.round(seconds * 1000)} ms`;
+  if (seconds < 60) return `${seconds.toFixed(1)} s`;
+  return `${Math.round(seconds / 60)} min`;
+}
+
+export type Tone = "good" | "warning" | "critical" | "accent" | "neutral" | "info";
+
+const STATUS_TONES: Record<string, Tone> = {
+  // tasks
+  pending: "neutral",
+  running: "info",
+  waiting: "accent",
+  succeeded: "good",
+  failed: "critical",
+  cancelled: "neutral",
+  // leads
+  new: "neutral",
+  enriched: "info",
+  qualified: "good",
+  unqualified: "warning",
+  contacted: "accent",
+  meeting_scheduled: "accent",
+  converted: "good",
+  lost: "critical",
+  // deals
+  prospecting: "neutral",
+  qualification: "info",
+  proposal: "accent",
+  negotiation: "warning",
+  won: "good",
+  // messages / integrations
+  draft: "warning",
+  approved: "info",
+  sent: "good",
+  discarded: "neutral",
+  active: "good",
+  disabled: "neutral",
+};
+
+export function toneFor(status: string): Tone {
+  return STATUS_TONES[status] ?? "neutral";
 }

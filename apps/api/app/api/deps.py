@@ -141,3 +141,8 @@ def get_client_ip(
     if request.client:
         return request.client.host
     return None
+
+
+# Roles allowed to create or change workspace data (viewers are read-only).
+WRITE_ROLES: tuple[UserRole, ...] = (UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
+MANAGE_ROLES: tuple[UserRole, ...] = (UserRole.OWNER, UserRole.ADMIN)

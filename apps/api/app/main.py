@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import agents as _agents  # noqa: F401  (registers the agent swarm and tools)
 from app.api.router import api_router
 from app.api.routes.health import router as health_router
 from app.core.config import get_settings

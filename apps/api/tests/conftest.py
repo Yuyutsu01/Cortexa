@@ -4,11 +4,18 @@ Configures an isolated in-memory SQLite database for async tests, provides auth 
 test users, and organization fixtures.
 """
 
+import os
 from collections.abc import AsyncGenerator
+
+# Agents must never call a real model from the test suite, even when the developer
+# has ANTHROPIC_API_KEY set, and tests drive task execution explicitly.
+os.environ["LLM_PROVIDER"] = "heuristic"
+os.environ["TASK_EXECUTION_MODE"] = "manual"
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.api.deps import get_db
 from app.core.auth import create_access_token
@@ -124,3 +131,57 @@ def auth_headers_two(test_user_two: User) -> dict[str, str]:
         extra_claims={"email": test_user_two.email},
     )
     return {"Authorization": f"Bearer {token}"}
+
+
+# ---------------------------------------------------------------------------
+# Production-like fixtures for the agent runtime: a file-backed SQLite database
+# where every request and every runner gets its own session (no shared
+# connection), so commits and isolation behave as they do on PostgreSQL.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def session_factory(tmp_path) -> AsyncGenerator[async_sessionmaker[AsyncSession], None]:  # type: ignore[no-untyped-def]
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'cortexa.db'}", poolclass=NullPool
+    )
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield async_sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
+    await engine.dispose()
+
+
+@pytest.fixture
+async def live_client(session_factory) -> AsyncGenerator[AsyncClient, None]:  # type: ignore[no-untyped-def]
+    async def per_request_session() -> AsyncGenerator[AsyncSession, None]:
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_settings] = get_test_settings
+    app.dependency_overrides[get_db] = per_request_session
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+async def register_and_login(
+    client: AsyncClient, email: str, password: str = "SecurePassword123!", name: str = "Test User"
+) -> dict[str, str]:
+    """Register a user through the API and return bearer headers."""
+    await client.post(
+        "/api/v1/auth/register", json={"email": email, "password": password, "full_name": name}
+    )
+    res = await client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
+@pytest.fixture
+async def workspace(live_client: AsyncClient) -> dict[str, object]:
+    """An organization owned by a freshly registered user."""
+    headers = await register_and_login(live_client, "owner@cortexa.ai", name="Olivia Owner")
+    res = await live_client.post(
+        "/api/v1/organizations",
+        json={"name": "Acme Revenue", "slug": "acme-revenue"},
+        headers=headers,
+    )
+    return {"org_id": res.json()["data"]["id"], "headers": headers}

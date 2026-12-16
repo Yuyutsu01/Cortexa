@@ -5,7 +5,17 @@ Combines modular API routes under versioned prefixes.
 
 from fastapi import APIRouter
 
-from app.api.routes import audit, auth, health, members, organizations
+from app.api.routes import (
+    audit,
+    auth,
+    health,
+    integrations,
+    knowledge,
+    leads,
+    members,
+    organizations,
+    tasks,
+)
 
 api_router = APIRouter()
 
@@ -15,3 +25,8 @@ api_router.include_router(auth.router)
 api_router.include_router(organizations.router)
 api_router.include_router(members.router)
 api_router.include_router(audit.router)
+api_router.include_router(tasks.router)
+api_router.include_router(leads.router)
+api_router.include_router(knowledge.router)
+api_router.include_router(integrations.router)
+api_router.include_router(integrations.inbound_router)

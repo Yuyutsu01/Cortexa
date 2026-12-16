@@ -43,6 +43,25 @@ class InfrastructureException(CortexaException):
         )
 
 
+class ResourceNotFoundError(CortexaException):
+    """Raised when a tenant-scoped resource does not exist (or is not visible)."""
+
+    def __init__(self, resource: str, identifier: object | None = None) -> None:
+        suffix = f" '{identifier}'" if identifier is not None else ""
+        super().__init__(
+            message=f"{resource}{suffix} not found",
+            code="NOT_FOUND",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+
+class DomainRuleError(CortexaException):
+    """Raised when a request conflicts with a domain invariant (e.g. invalid state transition)."""
+
+    def __init__(self, message: str, code: str = "DOMAIN_RULE_VIOLATION") -> None:
+        super().__init__(message=message, code=code, status_code=status.HTTP_409_CONFLICT)
+
+
 def create_error_response(
     status_code: int,
     code: str,

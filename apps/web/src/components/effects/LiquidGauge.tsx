@@ -7,6 +7,15 @@ interface LiquidGaugeProps {
   size?: number;
   caption?: string;
   loading?: boolean;
+  /** "health" (default): 100% = healthy. "score": a 0-100 rating such as a lead score. */
+  mode?: "health" | "score";
+}
+
+function scoreTone(value: number) {
+  if (value >= 70) return { a: "#22d3ee", b: "#7c5cff", label: "Hot", Icon: CheckCircle2 };
+  if (value >= 55) return { a: "#38bdf8", b: "#6366f1", label: "Sales-ready", Icon: CheckCircle2 };
+  if (value >= 30) return { a: "#fbb315", b: "#f18a59", label: "Nurture", Icon: AlertTriangle };
+  return { a: "#f87171", b: "#dc3c3d", label: "Cold", Icon: XCircle };
 }
 
 function toneFor(value: number) {
@@ -31,10 +40,16 @@ function wavePath(width: number, amplitude: number, phase: number): string {
  * Circular "liquid fill" gauge: animated waves inside a glass sphere, with the
  * fill height encoding the value. State is always spelled out with icon + label.
  */
-export function LiquidGauge({ value, size = 180, caption, loading }: LiquidGaugeProps) {
+export function LiquidGauge({
+  value,
+  size = 180,
+  caption,
+  loading,
+  mode = "health",
+}: LiquidGaugeProps) {
   const id = useId().replace(/:/g, "");
   const clamped = Math.max(0, Math.min(100, value));
-  const tone = toneFor(clamped);
+  const tone = mode === "score" ? scoreTone(clamped) : toneFor(clamped);
   const r = size / 2;
   const inner = r - 8;
   // Keep a sliver of liquid visible at 0 so the sphere never reads as empty glass.
@@ -120,7 +135,9 @@ export function LiquidGauge({ value, size = 180, caption, loading }: LiquidGauge
         />
       </svg>
       <div className="gauge-label">
-        <div className="gauge-value">{loading ? "—" : `${clamped}%`}</div>
+        <div className="gauge-value">
+          {loading ? "—" : mode === "score" ? clamped : `${clamped}%`}
+        </div>
         <div className="gauge-caption">
           {loading ? (
             <Loader2 size={12} className="spin" aria-hidden="true" />

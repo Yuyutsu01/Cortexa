@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import {
+  Bot,
+  DollarSign,
+  Inbox,
+  Target,
   ArrowRight,
   Building2,
   Database,
@@ -19,10 +23,10 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { auditApi, memberApi, USER_ROLES, type UserRole } from "@/lib/api";
+import { auditApi, memberApi, revenueApi, USER_ROLES, type UserRole } from "@/lib/api";
 import { useAsync, useSystemHealth } from "@/lib/hooks";
 import { canManage, useSession } from "@/lib/session";
-import { actionLabel, actionTone, ROLE_LABELS, timeAgo } from "@/lib/format";
+import { actionLabel, actionTone, compactMoney, pct, ROLE_LABELS, timeAgo } from "@/lib/format";
 import { LiquidGauge } from "@/components/effects/LiquidGauge";
 import { ActivityChart, bucketByDay } from "@/components/charts/ActivityChart";
 import { RoleDistribution } from "@/components/charts/RoleDistribution";
@@ -53,6 +57,7 @@ export default function DashboardPage() {
   const isManager = canManage(activeOrg?.current_user_role);
 
   const members = useAsync(orgId ? () => memberApi.list(orgId, 1, 100) : null, [orgId]);
+  const revenue = useAsync(orgId ? () => revenueApi.summary(orgId) : null, [orgId]);
   const audit = useAsync(orgId && isManager ? () => auditApi.list(orgId, 1, 100) : null, [
     orgId,
     isManager,
@@ -241,6 +246,65 @@ export default function DashboardPage() {
           glow="rgba(251,191,36,0.7)"
         />
       </div>
+
+      {/* Revenue & AI swarm */}
+      {activeOrg && (
+        <div className="grid grid-4 stagger">
+          {(() => {
+            const r = revenue.data;
+            const cur = r?.currency ?? "USD";
+            const runs = r?.agent_performance.reduce((n, a) => n + a.total, 0) ?? 0;
+            const ok = r?.agent_performance.reduce((n, a) => n + a.succeeded, 0) ?? 0;
+            const failed = r?.agent_performance.reduce((n, a) => n + a.failed, 0) ?? 0;
+            return [
+              <Link key="p" href="/revenue">
+                <StatTile
+                  icon={DollarSign}
+                  label="Open pipeline"
+                  value={r ? compactMoney(r.open_pipeline_amount, cur) : "—"}
+                  foot={r ? `Forecast ${compactMoney(r.weighted_forecast, cur)}` : ""}
+                  gradient="linear-gradient(135deg,#34d399,#059669)"
+                  glow="rgba(52,211,153,0.7)"
+                  loading={revenue.loading && !r}
+                />
+              </Link>,
+              <Link key="l" href="/leads">
+                <StatTile
+                  icon={Target}
+                  label="Leads"
+                  value={r?.total_leads ?? "—"}
+                  foot={r ? `${pct(r.sales_ready_rate)} sales-ready` : ""}
+                  gradient="linear-gradient(135deg,#38bdf8,#6366f1)"
+                  glow="rgba(56,189,248,0.7)"
+                  loading={revenue.loading && !r}
+                />
+              </Link>,
+              <Link key="o" href="/outbox">
+                <StatTile
+                  icon={Inbox}
+                  label="Awaiting approval"
+                  value={r?.outbox.awaiting_approval ?? "—"}
+                  foot={r ? `${r.outbox.sent_30d} sent in 30 days` : ""}
+                  gradient="linear-gradient(135deg,#f472b6,#a855f7)"
+                  glow="rgba(244,114,182,0.7)"
+                  loading={revenue.loading && !r}
+                />
+              </Link>,
+              <Link key="a" href="/agents">
+                <StatTile
+                  icon={Bot}
+                  label="Agent runs"
+                  value={r ? runs : "—"}
+                  foot={r ? `${ok} succeeded · ${failed} failed` : ""}
+                  gradient="linear-gradient(135deg,#a78bfa,#4f46e5)"
+                  glow="rgba(167,139,250,0.7)"
+                  loading={revenue.loading && !r}
+                />
+              </Link>,
+            ];
+          })()}
+        </div>
+      )}
 
       {/* Activity + roles */}
       <div className="grid grid-split">

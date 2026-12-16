@@ -100,3 +100,14 @@ export function useSystemHealth(intervalMs = 15000): SystemHealth {
     pending: !health || !readiness,
   };
 }
+
+/** Call ``callback`` every ``ms`` while ``enabled`` (e.g. poll while agent tasks are active). */
+export function useInterval(callback: () => void, ms: number, enabled = true): void {
+  const saved = useRef(callback);
+  saved.current = callback;
+  useEffect(() => {
+    if (!enabled) return;
+    const id = setInterval(() => saved.current(), ms);
+    return () => clearInterval(id);
+  }, [ms, enabled]);
+}

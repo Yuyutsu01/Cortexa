@@ -3,7 +3,8 @@ services:
   # PostgreSQL Database Service
   # ============================================================================
   postgres:
-    image: postgres:16-alpine
+    # PostgreSQL 16 with the pgvector extension (vector store for RAG, Iteration 6)
+    image: pgvector/pgvector:pg16
     container_name: cortexa-postgres
     restart: unless-stopped
     environment:
@@ -72,6 +73,15 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - REDIS_URL=redis://redis:6379/0
+      - TASK_EXECUTION_MODE=worker
+      - PUBLIC_API_URL=${PUBLIC_API_URL:-http://localhost:8000}
+      # Optional: agents use Claude when credentials are set, deterministic heuristics otherwise.
+      - LLM_PROVIDER=${LLM_PROVIDER:-auto}
+      - LLM_MODEL=${LLM_MODEL:-claude-opus-5-5}
+      - LLM_EFFORT=${LLM_EFFORT:-medium}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GROQ_MODEL=${GROQ_MODEL:-openai/gpt-oss-120b}
     depends_on:
       postgres:
         condition: service_healthy
@@ -85,6 +95,36 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  # ============================================================================
+  # Cortexa Agent Worker (executes queued agent tasks)
+  # ============================================================================
+  worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    container_name: cortexa-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-cortexa}:${POSTGRES_PASSWORD:-cortexa_secret_dev}@postgres:5432/${POSTGRES_DB:-cortexa_db}
+      - REDIS_URL=redis://redis:6379/0
+      - TASK_EXECUTION_MODE=worker
+      - LLM_PROVIDER=${LLM_PROVIDER:-auto}
+      - LLM_MODEL=${LLM_MODEL:-claude-opus-5-5}
+      - LLM_EFFORT=${LLM_EFFORT:-medium}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GROQ_MODEL=${GROQ_MODEL:-openai/gpt-oss-120b}
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - cortexa-network
+    healthcheck:
+      disable: true
 
   # ============================================================================
   # Cortexa Next.js Web Frontend Service
@@ -117,7 +157,9 @@ services:
 
 volumes:
   postgres_data:
-    name: cortexa_postgres_data
+    # pgvector image uses glibc collations; a fresh volume avoids reusing the
+    # musl-based (postgres:16-alpine) data directory from earlier iterations.
+    name: cortexa_pgvector_data
   redis_data:
     name: cortexa_redis_data
 

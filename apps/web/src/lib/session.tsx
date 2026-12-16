@@ -152,3 +152,8 @@ export function useSession(): SessionValue {
 export function canManage(role: string | undefined | null): boolean {
   return role === "owner" || role === "admin";
 }
+
+/** Owners, admins and members can change workspace data; viewers are read-only. */
+export function canWrite(role: string | undefined | null): boolean {
+  return role === "owner" || role === "admin" || role === "member";
+}

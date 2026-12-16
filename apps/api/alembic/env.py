@@ -45,6 +45,11 @@ def run_migrations_offline() -> None:
 
 def do_run_migrations(connection: Connection) -> None:
     """Run actual migration operations against an active database connection."""
+    if connection.dialect.name == "postgresql":
+        # Let schema reflection (autogenerate / alembic check) recognise pgvector columns.
+        from pgvector.sqlalchemy import Vector
+
+        connection.dialect.ischema_names["vector"] = Vector
     context.configure(
         connection=connection,
         target_metadata=target_metadata,

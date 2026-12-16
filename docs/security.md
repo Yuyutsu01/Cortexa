@@ -39,6 +39,11 @@ graph TD
 | **Remove Members** | ✅ | ✅ | ❌ | ❌ |
 | **View Audit Trail Logs** | ✅ | ✅ | ❌ | ❌ |
 | **Delete / Archive Organization** | ✅ | ❌ | ❌ | ❌ |
+| **View leads, deals, tasks, knowledge, outbox, revenue** | ✅ | ✅ | ✅ | ✅ |
+| **Create / edit leads, deals, interactions, knowledge** | ✅ | ✅ | ✅ | ❌ |
+| **Run agents, cancel / retry tasks** | ✅ | ✅ | ✅ | ❌ |
+| **Approve, edit or discard outbound messages** | ✅ | ✅ | ✅ | ❌ |
+| **Manage integrations & rotate signing secrets** | ✅ | ✅ | ❌ | ❌ |
 
 ---
 
@@ -55,3 +60,21 @@ graph TD
 - Every administrative action, member addition, role change, and profile modification produces a structured `AuditLog` entry.
 - Request correlation middleware tags every request with an `X-Request-ID` and client IP address, enabling end-to-end audit reconstruction.
 - Audit records are immutable once persisted.
+- Agent activity is audited at two levels: business actions (`agent_task.*`, `lead.*`, `deal.*`, `knowledge.*`, `integration.*`, `message.*`) in the audit trail, and every individual tool call in `tool_invocations`.
+
+---
+
+## 5. Webhook Security
+
+- **Inbound** webhooks authenticate with an HMAC-SHA256 signature over `"<timestamp>.<raw body>"` using a per-integration secret, compared in constant time. Requests outside a five-minute window are rejected (replay protection), and an `external_id` makes delivery idempotent.
+- Unknown, disabled and wrongly-typed integrations return the same `401` as a bad signature, so the endpoint does not reveal which integrations exist.
+- **Outbound** webhooks (CRM sync, outbound messages) are signed with the same scheme, so receivers can verify they came from Cortexa.
+- Signing secrets are returned only on creation and rotation. Secret configuration values (SMTP passwords, webhook URLs) are masked in every API response.
+
+## 6. AI Agent Safety
+
+- **Human approval gate**: agents can only create `draft` messages. Delivery happens only after a member approves a message, and approval is audited.
+- **Least privilege**: each agent declares the tools it may call; the executor rejects anything else. Tools validate their arguments and are tenant-scoped through `TenantRepository`.
+- **Validated model output**: Claude is called with structured outputs; results are parsed into Pydantic models (and clamped where numeric) before anything is written. A refusal falls back to deterministic logic instead of writing unvalidated output.
+- **No silent failures**: agent writes and their task transition commit atomically; failures roll back the agent's changes and are recorded with the error.
+- **Data sent to the model**: when a model provider is enabled, lead profile fields, interaction text and retrieved knowledge passages for the lead being processed are sent to that provider (the Anthropic API or Groq). Leave `LLM_PROVIDER=heuristic` (or provide no credentials) to keep all processing local.
