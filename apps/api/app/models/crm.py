@@ -93,3 +93,7 @@ class ToolInvocation(TenantAwareEntity):
     status: Mapped[str] = mapped_column(String(16), default="success", nullable=False)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     duration_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Set when the call came from an MCP client rather than an agent task.
+    mcp_key_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("mcp_access_keys.id", ondelete="SET NULL"), nullable=True, index=True
+    )

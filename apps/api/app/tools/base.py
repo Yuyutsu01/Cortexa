@@ -59,6 +59,7 @@ class ToolContext:
     organization_id: UUID
     task_id: UUID | None = None
     actor_user_id: UUID | None = None
+    mcp_key_id: UUID | None = None
 
 
 class Tool(ABC, Generic[ArgsT]):
@@ -143,6 +144,7 @@ class ToolExecutor:
         invocation = ToolInvocation(
             organization_id=self.ctx.organization_id,
             task_id=self.ctx.task_id,
+            mcp_key_id=self.ctx.mcp_key_id,
             tool_name=name,
             arguments=args.model_dump(mode="json"),
         )

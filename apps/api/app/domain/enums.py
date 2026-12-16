@@ -83,6 +83,10 @@ class AuditAction(StrEnum):
     MESSAGE_APPROVED = "message.approved"
     MESSAGE_DISCARDED = "message.discarded"
 
+    # MCP access
+    MCP_KEY_CREATED = "mcp_key.created"
+    MCP_KEY_REVOKED = "mcp_key.revoked"
+
 
 class TaskStatus(StrEnum):
     """Lifecycle states of an agent task (see app.domain.task_state)."""
@@ -181,3 +185,10 @@ class MessageStatus(StrEnum):
     SENT = "sent"
     FAILED = "failed"
     DISCARDED = "discarded"
+
+
+class McpScope(StrEnum):
+    """What an MCP access key may do: read data only, or also change it."""
+
+    READ = "read"
+    WRITE = "write"

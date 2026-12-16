@@ -8,6 +8,7 @@ from app.models.crm import Interaction, Lead, ToolInvocation
 from app.models.deal import Deal
 from app.models.integration import Integration, OutboundMessage
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
+from app.models.mcp import McpAccessKey
 from app.models.membership import Membership
 from app.models.organization import Organization
 from app.models.system import SystemAudit
@@ -33,4 +34,5 @@ __all__ = [
     "KnowledgeChunk",
     "Integration",
     "OutboundMessage",
+    "McpAccessKey",
 ]
