@@ -8,6 +8,7 @@ import {
   BookOpen,
   Bot,
   Building2,
+  Cable,
   Handshake,
   Inbox,
   LayoutDashboard,
@@ -86,6 +87,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         icon: Plug,
         desc: "Inbound webhooks, email, Slack and CRM",
       },
+      { href: "/mcp", label: "MCP", icon: Cable, desc: "Connect Claude and other AI clients" },
       {
         href: "/organizations",
         label: "Workspaces",

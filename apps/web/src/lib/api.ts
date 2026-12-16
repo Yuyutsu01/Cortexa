@@ -828,6 +828,56 @@ export const integrationApi = {
     request<void>(`/organizations/${orgId}/integrations/${id}`, { method: "DELETE" }),
 };
 
+// ---------------------------------------------------------------------------
+// MCP access (Iteration 8)
+// ---------------------------------------------------------------------------
+
+export type McpScope = "read" | "write";
+
+export interface McpKey {
+  id: string;
+  name: string;
+  scope: McpScope;
+  key_prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+  call_count: number;
+  revoked_at: string | null;
+  is_active: boolean;
+}
+
+export interface McpKeyWithSecret extends McpKey {
+  key: string;
+}
+
+export interface McpToolInfo {
+  name: string;
+  description: string;
+  scope: McpScope;
+}
+
+export interface McpServerInfo {
+  endpoint: string;
+  tools: McpToolInfo[];
+  agents: string[];
+}
+
+export const mcpApi = {
+  keys: (orgId: string) =>
+    request<DataEnvelope<McpKey[]>>(`/organizations/${orgId}/mcp/keys`).then((r) => r.data),
+  create: (orgId: string, input: { name: string; scope: McpScope }) =>
+    request<DataEnvelope<McpKeyWithSecret>>(`/organizations/${orgId}/mcp/keys`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }).then((r) => r.data),
+  revoke: (orgId: string, keyId: string) =>
+    request<DataEnvelope<McpKey>>(`/organizations/${orgId}/mcp/keys/${keyId}/revoke`, {
+      method: "POST",
+    }).then((r) => r.data),
+  info: (orgId: string) =>
+    request<DataEnvelope<McpServerInfo>>(`/organizations/${orgId}/mcp/info`).then((r) => r.data),
+};
+
 export const outboxApi = {
   list: (orgId: string, status?: MessageStatus | "", leadId?: string) =>
     request<Paginated<OutboundMessage>>(
