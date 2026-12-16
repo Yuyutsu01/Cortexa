@@ -6,9 +6,17 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import MANAGE_ROLES, TenantContext, get_db, get_tenant_context, require_roles
+from app.core.config import Settings, get_settings
+from app.mcp import catalog
 from app.models.mcp import McpAccessKey
 from app.schemas.common import DataResponse
-from app.schemas.mcp import McpKeyCreate, McpKeyRead, McpKeyWithSecret
+from app.schemas.mcp import (
+    McpKeyCreate,
+    McpKeyRead,
+    McpKeyWithSecret,
+    McpServerInfo,
+    McpToolInfo,
+)
 from app.services.mcp_key_service import McpKeyService
 
 router = APIRouter(prefix="/organizations/{organization_id}/mcp", tags=["MCP Access"])
@@ -57,3 +65,21 @@ async def revoke_key(
         tenant.organization_id, key_id, tenant.current_user.id
     )
     return DataResponse(data=_read(key))
+
+
+@router.get("/info", response_model=DataResponse[McpServerInfo], summary="MCP Server Info")
+async def server_info(
+    tenant: TenantContext = Depends(get_tenant_context),
+    settings: Settings = Depends(get_settings),
+) -> DataResponse[McpServerInfo]:
+    """Where MCP clients connect, and which tools each key scope unlocks."""
+    return DataResponse(
+        data=McpServerInfo(
+            endpoint=f"{settings.PUBLIC_API_URL.rstrip('/')}/mcp",
+            tools=[
+                McpToolInfo(name=name, description=description, scope=scope)
+                for name, description, scope, _ in catalog.describe()
+            ],
+            agents=catalog.startable_agents(),
+        )
+    )

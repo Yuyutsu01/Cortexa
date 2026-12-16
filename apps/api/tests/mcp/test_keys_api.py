@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
+
 from tests.conftest import register_and_login
 
 
