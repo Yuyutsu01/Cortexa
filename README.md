@@ -148,20 +148,91 @@ Each task records its full history (state transitions, logs, child tasks and too
 
 ## Connecting AI clients (MCP)
 
-Cortexa serves the [Model Context Protocol](https://modelcontextprotocol.io) at `http://localhost:8000/mcp`.
+Cortexa is a [Model Context Protocol](https://modelcontextprotocol.io) server. Claude Desktop, Claude Code, Cursor and any other MCP client can connect to one workspace and work with its leads, deals, knowledge base and agents, for example: *"Find Dana at Initech, summarise her conversation so far, and run the qualification agent on her."*
 
-1. In the web app, open **MCP** and click **New key**. Choose **Read-only** (lookups, knowledge search, revenue) or **Read-write** (also updates leads and deals, drafts messages and starts agents).
-2. Copy the key; it is shown once. The dialog gives the setup with the key filled in:
+| | |
+| :--- | :--- |
+| **Endpoint** | `http://localhost:8000/mcp` (`{PUBLIC_API_URL}/mcp`), Streamable HTTP |
+| **Authentication** | `Authorization: Bearer ctx_mcp_…` (a workspace access key) |
+| **Served by** | The API process; no extra service. Turn off with `MCP_ENABLED=false` |
+
+### 1. Create an access key
+
+In the web app, open **MCP** (under *Workspace*) and click **New key**. Only Owners and Admins can create and revoke keys; every member can see the list.
+
+| Access | What the client can do |
+| :--- | :--- |
+| **Read-only** | Look up leads, interactions and agent tasks, search the knowledge base, find meeting slots, read revenue figures |
+| **Read-write** | All of the above, plus update leads, log interactions, open or update deals, draft messages and start agents |
+
+The full key is shown **once**. Cortexa stores only a SHA-256 hash of it and shows its first characters (`ctx_mcp_ab12…`) afterwards.
+
+### 2. Connect your client
+
+The key dialog shows these snippets with your endpoint and key already filled in.
+
+**Claude Code**
 
 ```bash
-# Claude Code
 claude mcp add --transport http cortexa http://localhost:8000/mcp \
   --header "Authorization: Bearer ctx_mcp_..."
 ```
 
-For Claude Desktop, add the JSON snippet from the dialog to `claude_desktop_config.json`.
+**Claude Desktop**: add this to `claude_desktop_config.json` (*Settings → Developer → Edit Config*), then restart Claude Desktop:
 
-Each key works inside one workspace. Every call is recorded against the key, and the key can be revoked at any time. Messages drafted over MCP still wait in the outbox for a person to approve them. Details are in [docs/CORTEXA.md](docs/CORTEXA.md#12-mcp-server).
+```json
+{
+  "mcpServers": {
+    "cortexa": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:8000/mcp",
+               "--header", "Authorization: Bearer ctx_mcp_..."]
+    }
+  }
+}
+```
+
+**Other clients**: point any Streamable HTTP MCP client at the endpoint and send the `Authorization` header on every request.
+
+### 3. What the client gets
+
+| Tool | Access | What it does |
+| :--- | :---: | :--- |
+| `get_lead` | read | A lead's profile, status, score and enrichment |
+| `list_interactions` | read | The lead's timeline |
+| `get_lead_context` | read | The same briefing Cortexa's agents see: profile, insights, memory, interactions, knowledge |
+| `search_knowledge` | read | Search the workspace knowledge base |
+| `find_meeting_slots` | read | Business-hour slots in a time zone |
+| `revenue_snapshot` | read | Pipeline, forecast and win-rate figures |
+| `get_task` | read | An agent task's status, result, history and tool calls |
+| `update_lead` | write | Change a lead's status, score or attributes |
+| `log_interaction` | write | Add a call, note or message to a lead's timeline |
+| `upsert_deal_for_lead` | write | Open or update a deal |
+| `draft_message` | write | Draft an email or message; it waits in the **Outbox** for approval |
+| `run_agent` | write | Start an agent (`lead_pipeline`, `lead_qualification`, `follow_up` …) and return a task id to poll with `get_task` |
+
+**Resources**: every knowledge-base document is readable as `cortexa://knowledge/{document_id}`.
+
+### Safety rules
+
+- **One workspace per key.** A key can never read or change another workspace's data.
+- **Read-only means read-only.** Write tools are hidden from read-only keys and refused if called by name.
+- **No direct sending.** MCP clients, like agents, can only *draft* messages; a person approves them in the Outbox.
+- **No system agents.** `message_delivery` and `crm_sync` can't be started from outside.
+- **Everything is recorded.** Each call is logged with the key that made it (arguments, result, duration). The MCP page shows each key's last use and call count, and key creation and revocation appear in the Audit Log.
+- **Revocation is immediate.** The key is checked on every request, so a revoked key stops working at the client's next call.
+- **Agent tasks** started over MCP run on behalf of the admin who created the key.
+
+### Troubleshooting
+
+| Symptom | Cause |
+| :--- | :--- |
+| `401 MCP_UNAUTHORIZED` | The header is missing, the key is mistyped, or the key was revoked |
+| A tool is missing from the client | The key is read-only; create a read-write key |
+| `Tool '…' requires a read-write key` | Same: the tool changes data |
+| The setup snippet shows the wrong host | Set `PUBLIC_API_URL` to the API's public URL |
+
+In production, serve the API (including `/mcp`) over HTTPS. Full design notes are in [docs/CORTEXA.md](docs/CORTEXA.md#12-mcp-server).
 
 ---
 
