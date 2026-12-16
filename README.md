@@ -1,10 +1,12 @@
 # Cortexa — AI-Native Sales Automation Platform
 
-> **Status:** Roadmap complete (Iterations 1–7) · **License:** MIT
+> **Status:** Iterations 1–8 complete · **License:** MIT
 
 Cortexa is an open-source sales automation platform run by a swarm of specialised AI agents. Leads arrive from forms, chat or email. Agents enrich and score each one, analyse what the prospect wrote, draft grounded follow-ups and meeting invites, and keep your CRM in sync. Your team approves every message before it goes out, and revenue dashboards show where the pipeline stands.
 
-It is a multi-tenant FastAPI + Next.js application with PostgreSQL (pgvector), Redis and a dedicated agent worker. Agents use **Claude** or **Groq**, or deterministic built-in logic when no model is configured.
+It is a multi-tenant FastAPI + Next.js application with PostgreSQL (pgvector), Redis and a dedicated agent worker. Agents use **Claude** or **Groq**, or deterministic built-in logic when no model is configured. Cortexa is also an **MCP server**: Claude Desktop, Claude Code, Cursor and other MCP clients can connect to a workspace with a scoped access key.
+
+**New here?** Read [docs/CORTEXA.md](docs/CORTEXA.md), the complete overview of how Cortexa works.
 
 ---
 
@@ -16,6 +18,7 @@ It is a multi-tenant FastAPI + Next.js application with PostgreSQL (pgvector), R
 - [Choosing a language model](#choosing-a-language-model)
 - [First run walkthrough](#first-run-walkthrough)
 - [The agent swarm](#the-agent-swarm)
+- [Connecting AI clients (MCP)](#connecting-ai-clients-mcp)
 - [Web app](#web-app)
 - [API](#api)
 - [Configuration](#configuration)
@@ -37,6 +40,7 @@ It is a multi-tenant FastAPI + Next.js application with PostgreSQL (pgvector), R
 - **Human approval**: agents only *draft*. Nothing reaches a customer until someone approves it in the outbox.
 - **Multi-channel delivery**: send through SMTP email, Slack, outbound webhooks, or a sandbox for testing.
 - **CRM sync**: lead and deal changes are pushed to your CRM as signed webhook events, with retries.
+- **Use it from your AI tools**: connect Claude Desktop, Claude Code or Cursor over MCP to look up leads, search knowledge, update deals and start agents.
 - **Revenue intelligence**: pipeline by stage, weighted forecast, win rate, sales cycle, stale deals, lead funnel, channel activity, agent performance, plus AI-written risks and recommendations.
 
 **For engineers**
@@ -44,7 +48,8 @@ It is a multi-tenant FastAPI + Next.js application with PostgreSQL (pgvector), R
 - **Least-privilege tools**: agents act only through registered tools, which validate their arguments, check the agent's allowlist, and record every call.
 - **RAG**: chunking, embeddings, pgvector HNSW search, cited answers, and a budgeted context builder.
 - **Multi-tenancy & RBAC**: every query is scoped to an organization. Roles are Owner, Admin, Member and Viewer, and there is an immutable audit trail.
-- **Quality bar**: 102 backend tests, strict mypy, Ruff, ESLint, Prettier and CI, with migrations checked against the models.
+- **MCP server**: Streamable HTTP at `/mcp`, hashed and revocable access keys scoped read-only or read-write, every call recorded.
+- **Quality bar**: 126 backend tests, strict mypy, Ruff, ESLint, Prettier and CI, with migrations checked against the models.
 
 ---
 
@@ -141,6 +146,25 @@ Each task records its full history (state transitions, logs, child tasks and too
 
 ---
 
+## Connecting AI clients (MCP)
+
+Cortexa serves the [Model Context Protocol](https://modelcontextprotocol.io) at `http://localhost:8000/mcp`.
+
+1. In the web app, open **MCP** and click **New key**. Choose **Read-only** (lookups, knowledge search, revenue) or **Read-write** (also updates leads and deals, drafts messages and starts agents).
+2. Copy the key; it is shown once. The dialog gives the setup with the key filled in:
+
+```bash
+# Claude Code
+claude mcp add --transport http cortexa http://localhost:8000/mcp \
+  --header "Authorization: Bearer ctx_mcp_..."
+```
+
+For Claude Desktop, add the JSON snippet from the dialog to `claude_desktop_config.json`.
+
+Each key works inside one workspace. Every call is recorded against the key, and the key can be revoked at any time. Messages drafted over MCP still wait in the outbox for a person to approve them. Details are in [docs/CORTEXA.md](docs/CORTEXA.md#12-mcp-server).
+
+---
+
 ## Web app
 
 A glassmorphism interface with liquid effects (aurora blobs, frosted panels, pointer-tracking sheen, wave-filled gauges), built in pure CSS/SVG. Motion respects `prefers-reduced-motion`.
@@ -155,9 +179,10 @@ A glassmorphism interface with liquid effects (aurora blobs, frosted panels, poi
 | **Outbox** | Approval queue for agent drafts: edit, approve & send, discard |
 | **Knowledge** | Documents and grounded Q&A with citations |
 | **Integrations** | Inbound webhooks, SMTP, Slack, CRM sync, outbound webhooks, sandbox |
+| **MCP** | Access keys for AI clients, with copy-paste setup for Claude Code and Claude Desktop |
 | **Workspaces · Members · Audit Log · System** | Tenants, RBAC roles, audit trail, infrastructure probes |
 
-Viewers have read-only access; Members can work leads and approve messages; Admins and Owners also manage integrations and members.
+Viewers have read-only access; Members can work leads and approve messages; Admins and Owners also manage integrations, members and MCP keys.
 
 ---
 
@@ -173,7 +198,9 @@ All tenant endpoints live under `/api/v1/organizations/{organization_id}` and ne
 | Knowledge | `…/knowledge/documents`, `…/knowledge/search`, `…/knowledge/ask`, `…/knowledge/stats` |
 | Integrations | `…/integrations` (CRUD, `/rotate-secret`), `…/outbox` (edit, `/approve`, `/discard`) |
 | Revenue | `…/revenue/summary`, `…/revenue/insights` |
+| MCP access | `…/mcp/keys` (list, create, `/revoke`), `…/mcp/info` |
 | Inbound (public, signed) | `POST /api/v1/inbound/{integration_id}` |
+| MCP (access key) | `POST /mcp` (Streamable HTTP) |
 
 **Sending an inbound message.** Requests are signed with HMAC-SHA256 over `"<timestamp>.<body>"` using the integration's signing secret. Timestamps older than five minutes are rejected, and `external_id` makes retries idempotent.
 
@@ -207,7 +234,8 @@ Copy `.env.example` to `.env`. The most relevant settings:
 | `TASK_EXECUTION_MODE` | `inline` (`worker` in Docker) | `worker`: dedicated worker; `inline`: run in the API process; `manual`: tests |
 | `TASK_DEFAULT_MAX_ATTEMPTS` | `3` | Retries per agent step |
 | `TASK_TIMEOUT_SECONDS` | `120` | Per-run timeout |
-| `PUBLIC_API_URL` | `http://localhost:8000` | Base URL shown for inbound webhooks |
+| `PUBLIC_API_URL` | `http://localhost:8000` | Base URL shown for inbound webhooks and the MCP endpoint |
+| `MCP_ENABLED` | `true` | Serve the MCP endpoint at `/mcp` |
 | `JWT_SECRET_KEY` | dev value | **Change in production** |
 | `DATABASE_URL`, `REDIS_URL` | local services | Connection strings |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | API URL used by the browser (inlined at web build time) |
@@ -238,13 +266,13 @@ cd apps/web && npm install && npm run dev
 ## Testing & code quality
 
 ```bash
-pytest                    # 102 backend tests; agents run offline, no API key needed
+pytest                    # 126 backend tests; agents run offline, no API key needed
 ruff check . && ruff format --check .
 mypy apps/api/app         # strict
 cd apps/web && npm run lint && npm run format:check && npm run type-check && npm run build
 ```
 
-The suite covers the task state machine and runner (retries, timeouts, rollback, orchestration, cancellation, crash recovery, concurrent claiming), tools and least privilege, the Claude and Groq providers (with fake clients), RAG, webhook signatures, and end-to-end API flows including RBAC and tenant isolation. CI runs all of this on every push. Tests use SQLite (the pgvector path was verified on the Docker stack, and `alembic check` confirms the migrations match the models on PostgreSQL).
+The suite covers the task state machine and runner (retries, timeouts, rollback, orchestration, cancellation, crash recovery, concurrent claiming), tools and least privilege, the Claude and Groq providers (with fake clients), RAG, webhook signatures, MCP keys and the MCP endpoint, and end-to-end API flows including RBAC and tenant isolation. CI runs all of this on every push. Tests use SQLite (the pgvector path was verified on the Docker stack, and `alembic check` confirms the migrations match the models on PostgreSQL).
 
 ---
 
@@ -254,7 +282,7 @@ The suite covers the task state machine and runner (retries, timeouts, rollback,
 Cortexa/
 ├── apps/
 │   ├── api/                      # FastAPI backend
-│   │   ├── alembic/versions/     # 0001–0002 foundation · 0003 runtime · 0004 CRM · 0005 RAG · 0006 integrations
+│   │   ├── alembic/versions/     # 0001–0002 foundation · 0003 runtime · 0004 CRM · 0005 RAG · 0006 integrations · 0007 MCP
 │   │   ├── app/
 │   │   │   ├── agents/           # Agent contract, registry, sales agents, orchestrator, system agents
 │   │   │   ├── api/              # Routes and dependencies (auth, tenant context, RBAC)
@@ -262,6 +290,7 @@ Cortexa/
 │   │   │   ├── domain/           # Enums, domain events, task state machine
 │   │   │   ├── integrations/     # Webhook signing, channel adapters, CRM outbox
 │   │   │   ├── llm/              # Claude, Groq and heuristic providers
+│   │   │   ├── mcp/              # MCP server: tool catalog, handlers, /mcp endpoint
 │   │   │   ├── models/           # ORM models
 │   │   │   ├── rag/              # Chunking, embeddings, vector store, answers, context builder
 │   │   │   ├── repositories/     # Tenant-scoped data access
@@ -270,13 +299,13 @@ Cortexa/
 │   │   │   ├── services/         # Business logic and units of work
 │   │   │   ├── tools/            # Tool registry, executor and tools
 │   │   │   └── worker.py         # python -m app.worker
-│   │   └── tests/                # unit, integration, runtime, agents, rag, api
+│   │   └── tests/                # unit, integration, runtime, agents, rag, integrations, api, mcp
 │   └── web/                      # Next.js frontend
 │       └── src/
 │           ├── app/(app)/        # Pages: dashboard, leads, deals, revenue, agents, outbox, knowledge, …
 │           ├── components/       # agents, charts, effects (glass & liquid), layout, ui
 │           └── lib/              # Typed API client, session, hooks, formatting
-├── docs/                         # Architecture, data model, security, iteration checklists
+├── docs/CORTEXA.md               # Complete project overview
 ├── infrastructure/docker/        # Dockerfiles for api/worker and web
 ├── .github/workflows/ci.yml      # CI: backend, frontend, compose validation
 ├── docker-compose.yml            # postgres (pgvector), redis, api, worker, web
@@ -287,10 +316,7 @@ Cortexa/
 
 ## Documentation
 
-- [Architecture](docs/architecture.md): system design, agent runtime, swarm, RAG, integrations
-- [Data model](docs/data-model.md): entities, conventions, tenancy
-- [Security](docs/security.md): tenant isolation, RBAC matrix, webhook security, AI agent safety
-- [Iteration checklists](docs/iterations/): definition of done for each iteration
+- [Cortexa overview](docs/CORTEXA.md): architecture, data model, agent runtime and swarm, RAG, integrations, revenue, MCP server, security, operations, development history, limitations and future plans
 - [Contributing](CONTRIBUTING.md)
 
 ---
@@ -304,11 +330,14 @@ Cortexa/
 - [x] **Iteration 5**: Agent swarm orchestrator and tool registry
 - [x] **Iteration 6**: Context management, vector store and RAG
 - [x] **Iteration 7**: Multi-channel integrations and revenue intelligence
+- [x] **Iteration 8**: MCP server (Streamable HTTP, scoped access keys)
+- [ ] **Next**: Cortexa as an MCP client, so agents can use outside MCP servers (calendars, enrichment, internal systems) under per-agent allowlists and approval rules
 
 **Known limitations**
 - Enrichment infers only from a lead's own fields (title, email domain, company, website); it does not look anything up on the web.
 - The default embedder is lexical: it matches shared words, not meaning. A model-backed embedder can be plugged in through the `Embedder` protocol; existing documents then need re-embedding.
 - The orchestration playbook is fixed in code (enrich → qualify → act); the model reasons within steps but doesn't choose the steps.
+- MCP clients authenticate with access keys only (no OAuth sign-in yet), and keys have no rate limit.
 
 ---
 
